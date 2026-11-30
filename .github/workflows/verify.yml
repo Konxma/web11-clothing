@@ -1,0 +1,56 @@
+name: Verify practical assignment T11
+on:
+  push:
+    paths: ['.github/workflows/verify.yml', 'src/**', 'test/**', 'package*.json']
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nest_user
+          POSTGRES_PASSWORD: nest_password
+          POSTGRES_DB: web11_test
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=uk-UA
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DB_NAME: web11_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install source and dependencies
+        run: |
+          if [ -f lab11WEB.zip ]; then
+            unzip -o lab11WEB.zip
+            npm install
+          else
+            npm ci
+          fi
+      - run: npm run verify
+      - name: Publish verified project
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if [ ! -f lab11WEB.zip ]; then exit 0; fi
+          mkdir -p docs/screenshots
+          files='t11-swagger.png t11-coverage.png'
+          for file in $files; do
+            curl -fsSL --retry 2 "https://raw.githubusercontent.com/Konxma/web10/main/docs/screenshots/$file" -o "docs/screenshots/$file"
+          done
+          printf '\n## Скриншоти перевірки\n\n' >> README.md
+          for file in $files; do
+            printf '![%s](docs/screenshots/%s)\n\n' "$file" "$file" >> README.md
+          done
+          git rm lab11WEB.zip
+          git add -A -- . ':(exclude)evidence'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish standalone practical assignment T11'
+          git push origin HEAD:main
